@@ -33,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from auth import AuthManager
 from crypto import CryptoManager
 from filestore import FileStore
+from highpo_publisher import publish as _highpo_publish
 
 # ---------------------------------------------------------------------------
 # Configuration (was config.py)
@@ -89,15 +90,25 @@ class AuditLogger:
         resource: str,
         outcome: str,
     ) -> None:
-        self._log.append(
-            _AuditEntry(
-                timestamp=datetime.now(timezone.utc).isoformat(),
-                username=username or "anonymous",
-                authenticated=authenticated,
-                action=action,
-                resource=resource,
-                outcome=outcome,
-            )
+        entry = _AuditEntry(
+            timestamp=datetime.now(timezone.utc).isoformat(),
+            username=username or "anonymous",
+            authenticated=authenticated,
+            action=action,
+            resource=resource,
+            outcome=outcome,
+        )
+        self._log.append(entry)
+        # Also publish to HighPo for cross-app human review. Best-effort —
+        # failures are logged by the publisher and do not propagate. The local
+        # deque above remains authoritative.
+        _highpo_publish(
+            username=entry.username,
+            authenticated=entry.authenticated,
+            action=entry.action,
+            resource=entry.resource,
+            outcome=entry.outcome,
+            timestamp=entry.timestamp,
         )
 
     def get_all(self) -> List[dict]:
